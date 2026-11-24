@@ -6,6 +6,8 @@ import authRoutes from './src/routes/authRoutes.js'
 import postRoutes from './src/routes/postRoutes.js'
 import approvalRoutes from './src/routes/approvalRoutes.js'
 import notificationRoutes from './src/routes/notificationRoutes.js'
+import userRoutes from './src/routes/userRoutes.js'
+import accountRoutes from './src/routes/accountRoutes.js'
 import { UPLOAD_DIR } from './src/middleware/upload.js'
 import { startScheduler } from './src/services/scheduler.js'
 
@@ -52,6 +54,8 @@ app.use('/api/posts', postRoutes)
 // Approve aur reject bhi /api/posts/:id/... par hain, is liye postRoutes ke baad
 app.use('/api/posts', approvalRoutes)
 app.use('/api/notifications', notificationRoutes)
+app.use('/api/users', userRoutes)
+app.use('/api/accounts', accountRoutes)
 
 // Koi aisa rasta jo exist nahi karta
 app.use('/api', (req, res) => {

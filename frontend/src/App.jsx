@@ -10,7 +10,11 @@ import Signup from './pages/Signup'
 import ConnectAccounts from './pages/ConnectAccounts'
 import Chatbot from './pages/Chatbot'
 import Dashboard from './pages/Dashboard'
-import ComingSoon from './pages/ComingSoon'
+import Posts from './pages/Posts'
+import CreatePost from './pages/CreatePost'
+import Approvals from './pages/Approvals'
+import Calendar from './pages/Calendar'
+import Users from './pages/Users'
 import NotFound from './pages/NotFound'
 
 export default function App() {
@@ -19,12 +23,10 @@ export default function App() {
       <Toaster position="top-right" />
       <RouteEffects />
       <Routes>
-        {/* Sab ke liye khule pages */}
         <Route path="/" element={<Landing />} />
         <Route path="/login" element={<Login />} />
         <Route path="/signup" element={<Signup />} />
 
-        {/* Yahan se aage login zaroori hai */}
         <Route element={<ProtectedRoute />}>
           <Route path="/connect" element={<ConnectAccounts />} />
           <Route
@@ -36,16 +38,23 @@ export default function App() {
             }
           />
 
-          {/* Sidebar aur top bar ke andar khulne wale pages */}
           <Route element={<DashboardLayout />}>
             <Route path="/dashboard" element={<Dashboard />} />
-            <Route path="/posts" element={<ComingSoon title="Posts" />} />
-            <Route path="/calendar" element={<ComingSoon title="Calendar" />} />
+            <Route path="/posts" element={<Posts />} />
+            <Route path="/calendar" element={<Calendar />} />
             <Route
               path="/posts/new"
               element={
                 <RoleGate roles={['creator']}>
-                  <ComingSoon title="Create Post" />
+                  <CreatePost />
+                </RoleGate>
+              }
+            />
+            <Route
+              path="/posts/:id/edit"
+              element={
+                <RoleGate roles={['creator']}>
+                  <CreatePost />
                 </RoleGate>
               }
             />
@@ -53,7 +62,7 @@ export default function App() {
               path="/approvals"
               element={
                 <RoleGate roles={['manager']}>
-                  <ComingSoon title="Approvals" />
+                  <Approvals />
                 </RoleGate>
               }
             />
@@ -61,7 +70,7 @@ export default function App() {
               path="/users"
               element={
                 <RoleGate roles={['admin']}>
-                  <ComingSoon title="Users" />
+                  <Users />
                 </RoleGate>
               }
             />

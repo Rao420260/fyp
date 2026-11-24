@@ -12,11 +12,11 @@ import {
   Link2,
   Menu,
   X,
-  Bell,
   LogOut,
   CalendarClock,
 } from 'lucide-react'
 import { useAuth, roleLabels } from '../context/AuthContext'
+import NotificationBell from '../components/NotificationBell'
 
 // Menu: har item me likha hai ke kaun se role ko nazar aaye
 const menu = [
@@ -140,10 +140,7 @@ export default function DashboardLayout() {
               {roleLabels[role]}
             </span>
 
-            <button className="relative rounded-lg p-2 text-gray-500 hover:bg-gray-100">
-              <Bell size={20} />
-              <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-rejected" />
-            </button>
+            <NotificationBell />
 
             <span className="flex h-9 w-9 items-center justify-center rounded-full bg-primary-600 text-sm font-semibold text-white">
               {initials}

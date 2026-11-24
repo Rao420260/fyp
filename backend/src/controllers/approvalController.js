@@ -12,7 +12,6 @@ function parseId(value) {
   return Number.isInteger(id) && id > 0 ? id : null
 }
 
-// Kai database kaam ek saath: ya sab hon, ya koi nahi (transaction)
 async function withTransaction(work) {
   const conn = await pool.getConnection()
   try {
@@ -28,7 +27,6 @@ async function withTransaction(work) {
   }
 }
 
-// Timeline me ek entry likho
 async function addHistory(conn, postId, from, to, userId, note) {
   await conn.query(
     'INSERT INTO post_status_history (post_id, from_status, to_status, changed_by, note) VALUES (?, ?, ?, ?, ?)',
@@ -36,7 +34,6 @@ async function addHistory(conn, postId, from, to, userId, note) {
   )
 }
 
-// Manager ka faisla approvals table me likho (kisne, kab, kya, kyun)
 async function recordDecision(conn, postId, reviewerId, decision, comment) {
   await conn.query(
     'INSERT INTO approvals (post_id, reviewer_id, decision, comment) VALUES (?, ?, ?, ?)',
@@ -44,7 +41,6 @@ async function recordDecision(conn, postId, reviewerId, decision, comment) {
   )
 }
 
-// Creator ko notification (bell icon ke liye)
 async function notifyAuthor(conn, post, type, message) {
   await conn.query(
     'INSERT INTO notifications (user_id, post_id, type, message) VALUES (?, ?, ?, ?)',
@@ -52,8 +48,6 @@ async function notifyAuthor(conn, post, type, message) {
   )
 }
 
-// Manager ke liye: post maujood ho aur approval ka intezar kar rahi ho.
-// Masla ho to jawab khud bhej deta hai aur null lautata hai.
 async function loadReviewablePost(req, res) {
   const id = parseId(req.params.id)
   if (!id) {
@@ -65,7 +59,6 @@ async function loadReviewablePost(req, res) {
     [id]
   )
   const post = rows[0]
-  // Manager draft nahi dekh sakta, is liye draft ke liye "not found"
   if (!post || post.status === 'draft') {
     res.status(404).json({ message: 'Post not found' })
     return null
@@ -77,7 +70,6 @@ async function loadReviewablePost(req, res) {
   return post
 }
 
-// Waqt aisa hona chahiye: 2026-11-20T10:00:00Z (time zone ke saath)
 const ISO_WITH_ZONE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(:\d{2}(\.\d{1,3})?)?(Z|[+-]\d{2}:\d{2})$/
 
 function parsePublishTime(value) {
@@ -95,11 +87,9 @@ function parsePublishTime(value) {
   if (date.getTime() > now + 365 * 24 * 60 * 60 * 1000) {
     return { error: 'Publish time cannot be more than 1 year ahead' }
   }
-  // Database me hamesha UTC waqt save hota hai
   return { sql: date.toISOString().slice(0, 19).replace('T', ' ') }
 }
 
-// Optional comment: khali ho to null
 function readComment(value) {
   const text = String(value || '').trim()
   return text || null
@@ -124,7 +114,6 @@ export async function approvePost(req, res) {
     const [[reviewer]] = await pool.query('SELECT name FROM users WHERE id = ?', [req.user.id])
 
     await withTransaction(async (conn) => {
-      // "AND status = 'pending'" ka matlab: do manager ek saath approve karen to sirf ek chale
       const [result] = await conn.query(
         "UPDATE posts SET status = 'approved' WHERE id = ? AND status = 'pending'",
         [post.id]
@@ -134,7 +123,6 @@ export async function approvePost(req, res) {
       await recordDecision(conn, post.id, req.user.id, 'approved', comment)
       await addHistory(conn, post.id, 'pending', 'approved', req.user.id, `Approved by ${reviewer.name}`)
 
-      // Ek post ka ek hi schedule hota hai, purana ho to hata do
       await conn.query('DELETE FROM schedules WHERE post_id = ?', [post.id])
       await conn.query(
         'INSERT INTO schedules (post_id, scheduled_by, scheduled_at) VALUES (?, ?, ?)',
@@ -192,6 +180,90 @@ export async function rejectPost(req, res) {
     if (err.message === 'NOT_PENDING') {
       return res.status(409).json({ message: 'This post is no longer waiting for review' })
     }
+    serverError(res, err)
+  }
+}
+
+// ---------- Reschedule ----------
+
+export async function reschedulePost(req, res) {
+  try {
+    const id = parseId(req.params.id)
+    if (!id) return res.status(400).json({ message: 'Invalid post id' })
+
+    const publish = parsePublishTime((req.body || {}).scheduledAt)
+    if (publish.error) return res.status(400).json({ message: publish.error })
+
+    const [rows] = await pool.query('SELECT id, author_id, title, status FROM posts WHERE id = ?', [id])
+    const post = rows[0]
+    if (!post) return res.status(404).json({ message: 'Post not found' })
+    if (post.status !== 'scheduled') {
+      return res.status(409).json({ message: 'Only scheduled posts can be rescheduled' })
+    }
+
+    await withTransaction(async (conn) => {
+      await conn.query('DELETE FROM schedules WHERE post_id = ?', [post.id])
+      await conn.query(
+        'INSERT INTO schedules (post_id, scheduled_by, scheduled_at) VALUES (?, ?, ?)',
+        [post.id, req.user.id, publish.sql]
+      )
+      await addHistory(
+        conn,
+        post.id,
+        'scheduled',
+        'scheduled',
+        req.user.id,
+        `Rescheduled for ${publish.sql} UTC`
+      )
+      await notifyAuthor(
+        conn,
+        post,
+        'scheduled',
+        `Your post "${post.title}" was rescheduled to ${publish.sql} UTC`
+      )
+    })
+
+    res.json({ message: 'Post rescheduled' })
+  } catch (err) {
+    serverError(res, err)
+  }
+}
+
+// ---------- Cancel Schedule ----------
+
+export async function cancelSchedule(req, res) {
+  try {
+    const id = parseId(req.params.id)
+    if (!id) return res.status(400).json({ message: 'Invalid post id' })
+
+    const [rows] = await pool.query('SELECT id, author_id, title, status FROM posts WHERE id = ?', [id])
+    const post = rows[0]
+    if (!post) return res.status(404).json({ message: 'Post not found' })
+    if (post.status !== 'scheduled') {
+      return res.status(409).json({ message: 'Only scheduled posts can be cancelled' })
+    }
+
+    await withTransaction(async (conn) => {
+      await conn.query('DELETE FROM schedules WHERE post_id = ?', [post.id])
+      await conn.query("UPDATE posts SET status = 'draft' WHERE id = ?", [post.id])
+      await addHistory(
+        conn,
+        post.id,
+        'scheduled',
+        'draft',
+        req.user.id,
+        'Schedule cancelled and moved back to draft'
+      )
+      await notifyAuthor(
+        conn,
+        post,
+        'cancelled',
+        `Schedule for "${post.title}" was cancelled and returned to draft`
+      )
+    })
+
+    res.json({ message: 'Schedule cancelled' })
+  } catch (err) {
     serverError(res, err)
   }
 }
