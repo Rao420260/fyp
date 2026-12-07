@@ -7,10 +7,10 @@ const router = Router()
 // Is file ke har route ke liye login zaroori hai
 router.use(requireAuth)
 
-// Sirf Manager approve, reject, reschedule ya cancel kar sakta hai
-router.post('/:id/approve', requireRole('manager'), approvals.approvePost)
-router.post('/:id/reject', requireRole('manager'), approvals.rejectPost)
-router.patch('/:id/schedule', requireRole('manager'), approvals.reschedulePost)
-router.post('/:id/cancel', requireRole('manager'), approvals.cancelSchedule)
+// Manager aur Admin dono approve, reject, reschedule ya cancel kar sakte hain
+router.post('/:id/approve', requireRole('manager', 'admin'), approvals.approvePost)
+router.post('/:id/reject', requireRole('manager', 'admin'), approvals.rejectPost)
+router.patch('/:id/schedule', requireRole('manager', 'admin'), approvals.reschedulePost)
+router.post('/:id/cancel', requireRole('manager', 'admin'), approvals.cancelSchedule)
 
 export default router

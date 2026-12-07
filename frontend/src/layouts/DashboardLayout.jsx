@@ -21,7 +21,7 @@ import NotificationBell from '../components/NotificationBell'
 // Menu: har item me likha hai ke kaun se role ko nazar aaye
 const menu = [
   { to: '/dashboard', label: 'Dashboard', icon: LayoutDashboard, roles: ['creator', 'manager', 'admin'] },
-  { to: '/approvals', label: 'Approvals', icon: CheckSquare, roles: ['manager'] },
+  { to: '/approvals', label: 'Approvals', icon: CheckSquare, roles: ['manager', 'admin'] },
   { to: '/posts/new', label: 'Create Post', icon: PlusSquare, roles: ['creator'] },
   { to: '/posts', label: 'Posts', icon: FileText, roles: ['creator', 'manager', 'admin'] },
   { to: '/calendar', label: 'Calendar', icon: CalendarDays, roles: ['creator', 'manager', 'admin'] },
@@ -31,11 +31,10 @@ const menu = [
 ]
 
 export default function DashboardLayout() {
-  const [open, setOpen] = useState(false) // mobile menu khula hai ya nahi
+  const [open, setOpen] = useState(false)
   const { user, role, logout } = useAuth()
   const navigate = useNavigate()
 
-  // Sirf wohi items jo is role ke liye hain
   const items = menu.filter((m) => m.roles.includes(role))
   const initials = user.name
     .split(' ')
@@ -50,7 +49,6 @@ export default function DashboardLayout() {
     toast.success('Logged out')
   }
 
-  // Sidebar ek baar likha hai, desktop aur mobile dono me use hota hai
   const sidebar = (
     <div className="flex h-full flex-col bg-white">
       <div className="flex items-center justify-between px-5 py-5">
@@ -86,7 +84,6 @@ export default function DashboardLayout() {
         ))}
       </nav>
 
-      {/* Neeche user ka card */}
       <div className="border-t border-gray-200 p-4">
         <div className="flex items-center gap-3">
           <span className="flex h-10 w-10 items-center justify-center rounded-full bg-primary-100 text-sm font-semibold text-primary-600">
@@ -110,12 +107,10 @@ export default function DashboardLayout() {
 
   return (
     <div className="min-h-screen bg-gray-50">
-      {/* Desktop sidebar (bari screen par) */}
       <aside className="fixed inset-y-0 left-0 hidden w-64 border-r border-gray-200 lg:block">
         {sidebar}
       </aside>
 
-      {/* Mobile sidebar (menu button dabane par) */}
       {open && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <div className="absolute inset-0 bg-black/40" onClick={() => setOpen(false)} />
@@ -124,7 +119,6 @@ export default function DashboardLayout() {
       )}
 
       <div className="lg:pl-64">
-        {/* Top bar */}
         <header className="sticky top-0 z-40 flex items-center justify-between border-b border-gray-200 bg-white/80 px-4 py-3 backdrop-blur sm:px-6">
           <button
             onClick={() => setOpen(true)}
@@ -135,7 +129,6 @@ export default function DashboardLayout() {
           <div className="hidden lg:block" />
 
           <div className="flex items-center gap-3">
-            {/* Asli role (ab badla nahi ja sakta, server se aata hai) */}
             <span className="hidden rounded-full bg-primary-50 px-3 py-1 text-xs font-medium text-primary-700 sm:inline">
               {roleLabels[role]}
             </span>
@@ -148,7 +141,6 @@ export default function DashboardLayout() {
           </div>
         </header>
 
-        {/* Yahan har page ka content aata hai */}
         <main className="mx-auto max-w-6xl px-4 py-8 sm:px-6">
           <Outlet />
         </main>

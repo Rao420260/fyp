@@ -294,8 +294,8 @@ export default function Calendar() {
               </div>
             )}
 
-            {/* Manager Reschedule / Cancel Controls */}
-            {role === 'manager' && selectedPost.status === 'scheduled' && (
+            {/* Manager & Admin Reschedule / Cancel Controls */}
+            {(role === 'manager' || role === 'admin') && selectedPost.status === 'scheduled' && (
               <div className="mt-5 space-y-3 border-t border-gray-100 pt-4">
                 <p className="text-xs font-semibold uppercase text-gray-500">
                   Manage Schedule

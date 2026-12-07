@@ -218,7 +218,7 @@ export async function reschedulePost(req, res) {
       await notifyAuthor(
         conn,
         post,
-        'scheduled',
+        'approved',
         `Your post "${post.title}" was rescheduled to ${publish.sql} UTC`
       )
     })
@@ -257,7 +257,7 @@ export async function cancelSchedule(req, res) {
       await notifyAuthor(
         conn,
         post,
-        'cancelled',
+        'rejected',
         `Schedule for "${post.title}" was cancelled and returned to draft`
       )
     })

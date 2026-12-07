@@ -61,7 +61,7 @@ export default function App() {
             <Route
               path="/approvals"
               element={
-                <RoleGate roles={['manager']}>
+                <RoleGate roles={['manager', 'admin']}>
                   <Approvals />
                 </RoleGate>
               }
