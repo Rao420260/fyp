@@ -1,0 +1,7 @@
+# macOS aur LibreOffice ki faltu files
+.DS_Store
+.~lock.*#
+
+# Har project ki apni .gitignore bhi hai (backend/, frontend/)
+node_modules
+.env

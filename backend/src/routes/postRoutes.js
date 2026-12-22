@@ -9,6 +9,9 @@ const router = Router()
 router.use(requireAuth)
 
 router.get('/', posts.listPosts)
+// Ye dono '/:id' se pehle hone chahiyen, warna "stats" ko post id samjha jayega
+router.get('/stats', posts.getStats)
+router.get('/calendar', posts.calendarPosts)
 router.get('/:id', posts.getPost)
 
 // Neeche ke kaam sirf Creator kar sakta hai

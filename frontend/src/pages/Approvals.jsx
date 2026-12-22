@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
 import toast from 'react-hot-toast'
-import { Check, X, Loader2 } from 'lucide-react'
+import { Check, X, Loader2, CalendarClock, AlertTriangle } from 'lucide-react'
 import {
   listPosts,
   getPost,
@@ -8,20 +8,18 @@ import {
   rejectPost,
   resolveMediaUrl,
 } from '../services/postsService'
-
-// Default schedule time: abhi se 15 minutes baad (local datetime-local format)
-function defaultScheduleInput() {
-  const d = new Date(Date.now() + 15 * 60 * 1000)
-  const pad = (n) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(
-    d.getHours()
-  )}:${pad(d.getMinutes())}`
-}
+import Pagination from '../components/Pagination'
+import { formatDateTime, isPast, localInputToIso, localInputFromNow } from '../utils/dates'
 
 export default function Approvals() {
   const [posts, setPosts] = useState([])
+  const [page, setPage] = useState(1)
+  const [paging, setPaging] = useState({ totalPages: 1, total: 0 })
   const [mediaMap, setMediaMap] = useState({})
-  const [scheduleMap, setScheduleMap] = useState({})
+  // Sirf tab bharte hain jab creator ka waqt guzar chuka ho (naya waqt)
+  const [newTimeMap, setNewTimeMap] = useState({})
+  // Server ne bataya ke waqt guzar gaya (pending rehte rehte)
+  const [needsTime, setNeedsTime] = useState({})
   const [commentMap, setCommentMap] = useState({})
   const [reasonMap, setReasonMap] = useState({})
   const [loading, setLoading] = useState(true)
@@ -30,22 +28,17 @@ export default function Approvals() {
   const loadPending = useCallback(async () => {
     setLoading(true)
     try {
-      const pending = await listPosts('pending')
-      setPosts(pending)
-
-      const defaultTime = defaultScheduleInput()
-      setScheduleMap((prev) => {
-        const next = { ...prev }
-        pending.forEach((p) => {
-          if (!next[p.id]) next[p.id] = defaultTime
-        })
-        return next
-      })
+      const data = await listPosts({ status: 'pending', page })
+      // Is page ki sab posts nipat gayin to pichla page
+      if (data.posts.length === 0 && page > 1) {
+        setPage(page - 1)
+        return
+      }
+      setPosts(data.posts)
+      setPaging({ totalPages: data.totalPages, total: data.total })
 
       // Har pending post ki attached images load karein
-      const details = await Promise.all(
-        pending.map((p) => getPost(p.id).catch(() => null))
-      )
+      const details = await Promise.all(data.posts.map((p) => getPost(p.id).catch(() => null)))
       const nextMedia = {}
       details.forEach((d) => {
         if (d) nextMedia[d.id] = d.media || []
@@ -56,34 +49,45 @@ export default function Approvals() {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [page])
 
   useEffect(() => {
     loadPending()
   }, [loadPending])
 
-  const handleApprove = async (postId) => {
-    const rawTime = scheduleMap[postId]
-    if (!rawTime) {
-      toast.error('Please select a publish date and time')
-      return
-    }
-    const parsed = new Date(rawTime)
-    if (Number.isNaN(parsed.getTime())) {
-      toast.error('Invalid date and time')
-      return
+  const removeFromList = async () => {
+    // List dobara lo taake agle page ki post upar aa jaye
+    await loadPending()
+  }
+
+  const handleApprove = async (post) => {
+    const askTime = needsTime[post.id] || !post.scheduled_for || isPast(post.scheduled_for, 1)
+    let scheduledAt
+    if (askTime) {
+      scheduledAt = localInputToIso(newTimeMap[post.id])
+      if (!scheduledAt) {
+        toast.error('Please pick a new publish date and time')
+        return
+      }
+      if (isPast(scheduledAt, 1)) {
+        toast.error('Publish time must be at least 1 minute in the future')
+        return
+      }
     }
 
-    setBusyId(postId)
+    setBusyId(post.id)
     try {
-      await approvePost(postId, {
-        // approvalController.js ISO string with Z expect karta hai
-        scheduledAt: parsed.toISOString(),
-        comment: (commentMap[postId] || '').trim(),
+      await approvePost(post.id, {
+        scheduledAt,
+        comment: (commentMap[post.id] || '').trim(),
       })
       toast.success('Post approved and scheduled!')
-      setPosts((prev) => prev.filter((p) => p.id !== postId))
+      await removeFromList()
     } catch (err) {
+      if (err.code === 'TIME_PASSED' || err.code === 'TIME_REQUIRED') {
+        // Waqt guzar gaya: naya waqt chunne ka dabba dikhao
+        setNeedsTime((prev) => ({ ...prev, [post.id]: true }))
+      }
       toast.error(err.message)
     } finally {
       setBusyId(null)
@@ -101,7 +105,7 @@ export default function Approvals() {
     try {
       await rejectPost(postId, reason)
       toast.success('Post rejected')
-      setPosts((prev) => prev.filter((p) => p.id !== postId))
+      await removeFromList()
     } catch (err) {
       toast.error(err.message)
     } finally {
@@ -122,7 +126,8 @@ export default function Approvals() {
       <div>
         <h1 className="text-2xl font-bold text-gray-900">Pending Approvals</h1>
         <p className="text-sm text-gray-500">
-          Review submitted posts, set a publish schedule, or reject with feedback.
+          Review submitted posts. Approve to schedule them at the creator's chosen time, or reject
+          with feedback.
         </p>
       </div>
 
@@ -134,18 +139,18 @@ export default function Approvals() {
         <div className="space-y-5">
           {posts.map((post) => {
             const images = mediaMap[post.id] || []
+            const timePassed =
+              needsTime[post.id] || !post.scheduled_for || isPast(post.scheduled_for, 1)
             return (
-              <div
-                key={post.id}
-                className="space-y-4 rounded-xl border border-gray-200 bg-white p-6"
-              >
+              <div key={post.id} className="space-y-4 rounded-xl border border-gray-200 bg-white p-6">
                 <div className="flex flex-wrap items-start justify-between gap-2">
                   <div>
                     <h2 className="text-lg font-semibold text-gray-900">{post.title}</h2>
                     <p className="text-xs text-gray-500">
                       Submitted by <span className="font-medium">{post.author_name}</span>
-                      {post.platforms?.length > 0 &&
-                        ` • Platforms: ${post.platforms.join(', ')}`}
+                      {post.platforms?.length > 0 && (
+                        <span className="capitalize">{` • Platforms: ${post.platforms.join(', ')}`}</span>
+                      )}
                     </p>
                   </div>
                   <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-xs font-semibold text-amber-800">
@@ -169,44 +174,52 @@ export default function Approvals() {
                 )}
 
                 <div className="grid gap-4 border-t border-gray-100 pt-4 md:grid-cols-2">
-                  {/* Approve + Schedule Box */}
+                  {/* Approve: creator ka chuna hua waqt */}
                   <div className="space-y-2.5 rounded-lg bg-emerald-50/60 p-4">
-                    <p className="text-xs font-semibold uppercase text-emerald-800">
-                      Approve & Schedule
-                    </p>
-                    <div>
-                      <label className="block text-xs font-medium text-gray-700">
-                        Publish Date & Time
-                      </label>
-                      <input
-                        type="datetime-local"
-                        value={scheduleMap[post.id] || ''}
-                        onChange={(e) =>
-                          setScheduleMap((prev) => ({
-                            ...prev,
-                            [post.id]: e.target.value,
-                          }))
-                        }
-                        className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs"
-                      />
-                    </div>
+                    <p className="text-xs font-semibold uppercase text-emerald-800">Approve</p>
+
+                    {post.scheduled_for && (
+                      <p className="flex items-center gap-1.5 text-sm text-gray-800">
+                        <CalendarClock size={15} className="text-emerald-700" />
+                        Publish at{' '}
+                        <span className={`font-semibold ${timePassed ? 'line-through opacity-60' : ''}`}>
+                          {formatDateTime(post.scheduled_for)}
+                        </span>
+                      </p>
+                    )}
+
+                    {timePassed && (
+                      <div className="space-y-1.5">
+                        <p className="flex items-center gap-1 text-xs text-amber-700">
+                          <AlertTriangle size={13} />
+                          {post.scheduled_for
+                            ? 'This time has passed. Pick a new publish time:'
+                            : 'No publish time was set. Pick one:'}
+                        </p>
+                        <input
+                          type="datetime-local"
+                          value={newTimeMap[post.id] || ''}
+                          min={localInputFromNow(1)}
+                          onChange={(e) =>
+                            setNewTimeMap((prev) => ({ ...prev, [post.id]: e.target.value }))
+                          }
+                          className="w-full rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs"
+                        />
+                      </div>
+                    )}
+
                     <input
                       type="text"
                       maxLength={200}
                       value={commentMap[post.id] || ''}
-                      onChange={(e) =>
-                        setCommentMap((prev) => ({
-                          ...prev,
-                          [post.id]: e.target.value,
-                        }))
-                      }
+                      onChange={(e) => setCommentMap((prev) => ({ ...prev, [post.id]: e.target.value }))}
                       placeholder="Optional approval comment..."
                       className="w-full rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs"
                     />
                     <button
                       type="button"
                       disabled={busyId === post.id}
-                      onClick={() => handleApprove(post.id)}
+                      onClick={() => handleApprove(post)}
                       className="inline-flex w-full items-center justify-center gap-1.5 rounded-lg bg-emerald-600 px-4 py-2 text-xs font-semibold text-white hover:bg-emerald-700 disabled:opacity-50"
                     >
                       <Check size={15} />
@@ -216,9 +229,7 @@ export default function Approvals() {
 
                   {/* Reject Box */}
                   <div className="space-y-2.5 rounded-lg bg-red-50/60 p-4">
-                    <p className="text-xs font-semibold uppercase text-red-800">
-                      Reject Post
-                    </p>
+                    <p className="text-xs font-semibold uppercase text-red-800">Reject Post</p>
                     <div>
                       <label className="block text-xs font-medium text-gray-700">
                         Rejection Reason (Required)
@@ -227,12 +238,7 @@ export default function Approvals() {
                         type="text"
                         maxLength={200}
                         value={reasonMap[post.id] || ''}
-                        onChange={(e) =>
-                          setReasonMap((prev) => ({
-                            ...prev,
-                            [post.id]: e.target.value,
-                          }))
-                        }
+                        onChange={(e) => setReasonMap((prev) => ({ ...prev, [post.id]: e.target.value }))}
                         placeholder="e.g., Please update the call-to-action link"
                         className="mt-1 w-full rounded-lg border border-gray-300 bg-white px-3 py-1.5 text-xs"
                       />
@@ -251,6 +257,7 @@ export default function Approvals() {
               </div>
             )
           })}
+          <Pagination page={page} totalPages={paging.totalPages} total={paging.total} onChange={setPage} />
         </div>
       )}
     </div>

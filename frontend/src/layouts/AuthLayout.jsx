@@ -4,7 +4,7 @@ import { CalendarClock, CheckCircle2 } from 'lucide-react'
 const points = [
   'Create and schedule posts in minutes',
   'Approval workflow for your team',
-  'AI assistant for ideas and captions',
+  'AI that improves your posts in one click',
 ]
 
 export default function AuthLayout({ title, subtitle, children, footer }) {

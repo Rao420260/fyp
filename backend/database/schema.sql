@@ -1,32 +1,52 @@
 -- =====================================================
 -- PostFlow: Social Media Scheduling System
--- Database: MySQL 8
+-- Database: MySQL 8+
+-- =====================================================
+--
+-- YE FILE SIRF NAYE (khali) DATABASE KE LIYE HAI.
+--   mysql -u root -p < database/schema.sql
+--
+-- Is me ab DROP DATABASE nahi hai, is liye ye kabhi data nahi mitati.
+-- Agar tables pehle se maujood hon to pehli CREATE TABLE par error aa kar
+-- script ruk jati hai (jaan boojh kar), taake purana data mehfooz rahe.
+--
+-- Pehle se chalta hua database update karna ho?   ->  npm run migrate
+-- Sab kuch mita kar dobara shuru karna ho (sirf dev) -> database/reset-dev.sql
+--
+-- NOTE: Jab bhi database/migrations me nayi file aaye, wohi tabdeeli yahan
+-- bhi karo aur neeche schema_migrations me us file ka naam likh do.
 -- =====================================================
 
--- DEVELOPMENT ONLY: ye line purana database mita deti hai taake script
--- dobara chal sake. Jab asli data aa jaye to is line ko hata dena.
-DROP DATABASE IF EXISTS postflow;
-
 -- utf8mb4 zaroori hai taake posts me emoji aur Urdu text save ho sake
-CREATE DATABASE postflow
+CREATE DATABASE IF NOT EXISTS postflow
   CHARACTER SET utf8mb4
   COLLATE utf8mb4_unicode_ci;
 
 USE postflow;
 
 -- -----------------------------------------------------
+-- 0. schema_migrations: kaunsi migration files chal chuki hain
+-- -----------------------------------------------------
+CREATE TABLE schema_migrations (
+  name       VARCHAR(150) PRIMARY KEY,
+  applied_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+) ENGINE=InnoDB;
+
+-- -----------------------------------------------------
 -- 1. users
 -- -----------------------------------------------------
 CREATE TABLE users (
-  id            INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  name          VARCHAR(100) NOT NULL,
-  email         VARCHAR(150) NOT NULL UNIQUE,
-  password_hash VARCHAR(255) NOT NULL,
-  role          ENUM('admin','creator','manager') NOT NULL DEFAULT 'creator',
-  is_active     TINYINT(1) NOT NULL DEFAULT 1,
-  created_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-                ON UPDATE CURRENT_TIMESTAMP
+  id             INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  name           VARCHAR(100) NOT NULL,
+  email          VARCHAR(150) NOT NULL UNIQUE,
+  password_hash  VARCHAR(255) NOT NULL,
+  role           ENUM('admin','creator','manager') NOT NULL DEFAULT 'creator',
+  is_active      TINYINT(1) NOT NULL DEFAULT 1,
+  -- 'pending' = Manager signup jo abhi Admin ne approve nahi kiya (login nahi ho sakta)
+  account_status ENUM('active','pending') NOT NULL DEFAULT 'active',
+  created_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                 ON UPDATE CURRENT_TIMESTAMP
 ) ENGINE=InnoDB;
 
 -- -----------------------------------------------------
@@ -53,17 +73,19 @@ CREATE TABLE social_accounts (
 -- 3. posts
 -- -----------------------------------------------------
 CREATE TABLE posts (
-  id           INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
-  author_id    INT UNSIGNED NOT NULL,
-  title        VARCHAR(150) NOT NULL,
-  content      TEXT NOT NULL,
-  status       ENUM('draft','pending','approved','rejected',
-                    'scheduled','published','failed')
-               NOT NULL DEFAULT 'draft',
-  submitted_at DATETIME NULL,
-  created_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  updated_at   TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
-               ON UPDATE CURRENT_TIMESTAMP,
+  id            INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  author_id     INT UNSIGNED NOT NULL,
+  title         VARCHAR(150) NOT NULL,
+  content       TEXT NOT NULL,
+  status        ENUM('draft','pending','approved','rejected',
+                     'scheduled','published','failed')
+                NOT NULL DEFAULT 'draft',
+  -- Creator ne Create Post par jo publish waqt chuna (UTC)
+  scheduled_for DATETIME NULL,
+  submitted_at  DATETIME NULL,
+  created_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at    TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+                ON UPDATE CURRENT_TIMESTAMP,
   CONSTRAINT fk_posts_author
     FOREIGN KEY (author_id) REFERENCES users(id) ON DELETE RESTRICT,
   INDEX idx_posts_status (status),
@@ -165,7 +187,9 @@ CREATE TABLE notifications (
   id         INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   user_id    INT UNSIGNED NOT NULL,
   post_id    INT UNSIGNED NULL,
-  type       ENUM('submitted','approved','rejected','published','failed')
+  type       ENUM('submitted','approved','rejected','published','failed',
+                  'cancelled','retried',
+                  'role_request','role_approved','role_rejected')
              NOT NULL,
   message    VARCHAR(255) NOT NULL,
   is_read    TINYINT(1) NOT NULL DEFAULT 0,
@@ -185,9 +209,34 @@ CREATE TABLE ai_history (
   user_id    INT UNSIGNED NOT NULL,
   prompt     TEXT NOT NULL,
   tone       VARCHAR(20) NULL,
-  platform   VARCHAR(20) NULL,
+  platform   VARCHAR(100) NULL,
   response   TEXT NOT NULL,
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT fk_ai_user
     FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
 ) ENGINE=InnoDB;
+
+-- -----------------------------------------------------
+-- 11. role_requests: Manager banne ki darkhwast (signup se ya Creator ki taraf se)
+-- -----------------------------------------------------
+CREATE TABLE role_requests (
+  id             INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  user_id        INT UNSIGNED NOT NULL,
+  requested_role ENUM('manager') NOT NULL DEFAULT 'manager',
+  source         ENUM('signup','upgrade') NOT NULL,
+  status         ENUM('pending','approved','rejected') NOT NULL DEFAULT 'pending',
+  note           VARCHAR(255) NULL,
+  reviewed_by    INT UNSIGNED NULL,
+  reviewed_at    DATETIME NULL,
+  created_at     TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_role_req_user
+    FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
+  CONSTRAINT fk_role_req_reviewer
+    FOREIGN KEY (reviewed_by) REFERENCES users(id) ON DELETE SET NULL,
+  INDEX idx_role_req_status (status),
+  INDEX idx_role_req_user (user_id)
+) ENGINE=InnoDB;
+
+-- Naya database pehle se up-to-date hai: ye migrations chalane ki zaroorat nahi
+INSERT INTO schema_migrations (name) VALUES
+  ('001_scheduling_ai_roles.sql');

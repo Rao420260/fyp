@@ -201,8 +201,12 @@ export async function runDuePosts() {
   }
 }
 
+export function isSchedulerEnabled() {
+  return process.env.SCHEDULER_ENABLED !== 'false'
+}
+
 export function startScheduler() {
-  if (process.env.SCHEDULER_ENABLED === 'false') {
+  if (!isSchedulerEnabled()) {
     log('disabled (SCHEDULER_ENABLED=false)')
     return
   }

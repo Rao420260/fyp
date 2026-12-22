@@ -8,7 +8,6 @@ import Landing from './pages/Landing'
 import Login from './pages/Login'
 import Signup from './pages/Signup'
 import ConnectAccounts from './pages/ConnectAccounts'
-import Chatbot from './pages/Chatbot'
 import Dashboard from './pages/Dashboard'
 import Posts from './pages/Posts'
 import CreatePost from './pages/CreatePost'
@@ -29,14 +28,6 @@ export default function App() {
 
         <Route element={<ProtectedRoute />}>
           <Route path="/connect" element={<ConnectAccounts />} />
-          <Route
-            path="/assistant"
-            element={
-              <RoleGate roles={['creator', 'manager']}>
-                <Chatbot />
-              </RoleGate>
-            }
-          />
 
           <Route element={<DashboardLayout />}>
             <Route path="/dashboard" element={<Dashboard />} />

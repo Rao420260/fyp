@@ -25,7 +25,7 @@ function formatTimeAgo(dateString) {
 }
 
 export default function NotificationBell() {
-  const { role } = useAuth()
+  const { role, refreshUser } = useAuth()
   const navigate = useNavigate()
   const dropdownRef = useRef(null)
 
@@ -41,12 +41,16 @@ export default function NotificationBell() {
       const res = await fetchNotifications()
       setNotifications(res.notifications)
       setUnreadCount(res.unreadCount)
+      // Admin ne Manager bana diya? Menu foran naye role ke hisab se (logout ki zaroorat nahi)
+      if (role === 'creator' && res.notifications.some((n) => n.type === 'role_approved' && !n.is_read)) {
+        refreshUser()
+      }
     } catch {
       // Background polling par bar-bar error toast na dikhayein
     } finally {
       if (!silent) setLoading(false)
     }
-  }, [])
+  }, [role, refreshUser])
 
   useEffect(() => {
     loadNotifications()
@@ -84,7 +88,12 @@ export default function NotificationBell() {
     }
 
     setOpen(false)
-    if (role === 'manager' && item.type === 'submitted') {
+    if (item.type === 'role_request' && role === 'admin') {
+      navigate('/users?tab=requests')
+    } else if (item.type === 'role_approved') {
+      await refreshUser()
+      navigate('/dashboard')
+    } else if (item.type === 'submitted' && (role === 'manager' || role === 'admin')) {
       navigate('/approvals')
     } else if (item.post_id) {
       navigate('/posts')

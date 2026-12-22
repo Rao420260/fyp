@@ -8,99 +8,97 @@ export function resolveMediaUrl(fileUrl) {
   return `${API_ORIGIN}${fileUrl}`
 }
 
-export async function listPosts(status = '') {
+// Har function server ka saaf error message wala Error phenkta hai
+async function request(promise) {
   try {
-    const params = status ? { status } : {}
-    const { data } = await api.get('/posts', { params })
-    return data.posts || []
+    const { data } = await promise
+    return data
   } catch (error) {
-    throw new Error(getErrorMessage(error))
+    const err = new Error(getErrorMessage(error))
+    err.status = error.response?.status
+    err.code = error.response?.data?.code
+    throw err
   }
+}
+
+// Page-wise list. Lautata hai: { posts, page, totalPages, total }
+export async function listPosts({ status = '', page = 1, limit = 10 } = {}) {
+  const params = { page, limit }
+  if (status) params.status = status
+  return request(api.get('/posts', { params }))
+}
+
+// Dashboard ke liye ginti aur haal ki posts
+export async function getPostStats() {
+  return request(api.get('/posts/stats'))
+}
+
+// Calendar: from/to JS Date
+export async function getCalendarPosts(from, to) {
+  const data = await request(
+    api.get('/posts/calendar', { params: { from: from.toISOString(), to: to.toISOString() } })
+  )
+  return data.posts || []
 }
 
 export async function getPost(id) {
-  try {
-    const { data } = await api.get(`/posts/${id}`)
-    return data.post
-  } catch (error) {
-    throw new Error(getErrorMessage(error))
-  }
+  const data = await request(api.get(`/posts/${id}`))
+  return data.post
 }
 
-export async function createPost({ title, content, platforms }) {
-  try {
-    const { data } = await api.post('/posts', { title, content, platforms })
-    return data // { message, id }
-  } catch (error) {
-    throw new Error(getErrorMessage(error))
-  }
+// scheduledFor: ISO waqt (UTC) ya null
+export async function createPost({ title, content, platforms, scheduledFor }) {
+  return request(api.post('/posts', { title, content, platforms, scheduledFor })) // { message, id }
 }
 
-export async function updatePost(id, { title, content, platforms }) {
-  try {
-    const { data } = await api.put(`/posts/${id}`, { title, content, platforms })
-    return data
-  } catch (error) {
-    throw new Error(getErrorMessage(error))
-  }
+export async function updatePost(id, { title, content, platforms, scheduledFor }) {
+  return request(api.put(`/posts/${id}`, { title, content, platforms, scheduledFor }))
 }
 
 export async function deletePost(id) {
-  try {
-    const { data } = await api.delete(`/posts/${id}`)
-    return data
-  } catch (error) {
-    throw new Error(getErrorMessage(error))
-  }
+  return request(api.delete(`/posts/${id}`))
 }
 
 export async function submitPost(id) {
-  try {
-    const { data } = await api.post(`/posts/${id}/submit`)
-    return data
-  } catch (error) {
-    throw new Error(getErrorMessage(error))
-  }
+  return request(api.post(`/posts/${id}/submit`))
 }
 
 export async function uploadPostImage(postId, file) {
-  try {
-    const formData = new FormData()
-    // postController.js me field name 'image' required hai
-    formData.append('image', file)
-    const { data } = await api.post(`/posts/${postId}/media`, formData)
-    return data.media
-  } catch (error) {
-    throw new Error(getErrorMessage(error))
-  }
+  const formData = new FormData()
+  // postController.js me field name 'image' required hai
+  formData.append('image', file)
+  const data = await request(api.post(`/posts/${postId}/media`, formData))
+  return data.media
 }
 
 export async function deletePostImage(postId, mediaId) {
-  try {
-    const { data } = await api.delete(`/posts/${postId}/media/${mediaId}`)
-    return data
-  } catch (error) {
-    throw new Error(getErrorMessage(error))
-  }
+  return request(api.delete(`/posts/${postId}/media/${mediaId}`))
 }
 
-export async function approvePost(id, { scheduledAt, comment }) {
-  try {
-    const { data } = await api.post(`/posts/${id}/approve`, {
-      scheduledAt,
+// scheduledAt sirf tab bhejo jab manager waqt badal raha ho
+export async function approvePost(id, { scheduledAt, comment } = {}) {
+  return request(
+    api.post(`/posts/${id}/approve`, {
+      scheduledAt: scheduledAt || undefined,
       comment: comment || undefined,
     })
-    return data
-  } catch (error) {
-    throw new Error(getErrorMessage(error))
-  }
+  )
 }
 
 export async function rejectPost(id, reason) {
-  try {
-    const { data } = await api.post(`/posts/${id}/reject`, { reason })
-    return data
-  } catch (error) {
-    throw new Error(getErrorMessage(error))
-  }
+  return request(api.post(`/posts/${id}/reject`, { reason }))
+}
+
+export async function cancelSchedule(id) {
+  return request(api.post(`/posts/${id}/cancel`))
+}
+
+export async function retryPost(id) {
+  return request(api.post(`/posts/${id}/retry`))
+}
+
+// AI: title/content behtar karo. Lautata hai { title, content }
+export async function improveWithAI({ title, content, platforms }) {
+  // AI ko waqt lag sakta hai, is liye lamba timeout
+  return request(api.post('/ai/improve', { title, content, platforms }, { timeout: 45000 }))
 }

@@ -27,7 +27,8 @@ Content-Type: application/json
 {
   "title": "Summer sale",
   "content": "Our summer sale starts today! Up to 30% off.",
-  "platforms": ["instagram", "linkedin"]
+  "platforms": ["instagram", "linkedin"],
+  "scheduledFor": "{{$datetime iso8601 1 d}}"
 }
 
 ### 4. Bina token ke (401)
@@ -78,7 +79,8 @@ Content-Type: application/json
 {
   "title": "Summer sale (updated)",
   "content": "Our summer sale starts today! Up to 40% off.",
-  "platforms": ["instagram", "linkedin", "facebook"]
+  "platforms": ["instagram", "linkedin", "facebook"],
+  "scheduledFor": "{{$datetime iso8601 1 d}}"
 }
 
 ### 10. Image upload (201)

@@ -27,7 +27,8 @@ Content-Type: application/json
 {
   "title": "Scheduler success test",
   "content": "Hello from the scheduler!",
-  "platforms": ["instagram", "linkedin", "facebook"]
+  "platforms": ["instagram", "linkedin", "facebook"],
+  "scheduledFor": "{{$datetime iso8601 1 d}}"
 }
 
 ### 4. SUCCESS: submit (200)
@@ -64,7 +65,8 @@ Content-Type: application/json
 {
   "title": "Scheduler failure test",
   "content": "This one breaks on purpose [simulate-fail]",
-  "platforms": ["instagram", "linkedin"]
+  "platforms": ["instagram", "linkedin"],
+  "scheduledFor": "{{$datetime iso8601 1 d}}"
 }
 
 ### 10. FAILURE: submit (200)
@@ -97,7 +99,8 @@ Content-Type: application/json
 {
   "title": "Scheduler partial test",
   "content": "Only LinkedIn breaks [simulate-fail:linkedin]",
-  "platforms": ["instagram", "linkedin"]
+  "platforms": ["instagram", "linkedin"],
+  "scheduledFor": "{{$datetime iso8601 1 d}}"
 }
 
 ### 15. PARTIAL: submit (200)

@@ -1,7 +1,7 @@
 import { useRef, useState } from 'react'
 import { Link, Navigate, useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { Loader2 } from 'lucide-react'
+import { Loader2, Clock } from 'lucide-react'
 import AuthLayout from '../layouts/AuthLayout'
 import Input from '../components/Input'
 import { useAuth } from '../context/AuthContext'
@@ -16,10 +16,13 @@ export default function Signup() {
     email: '',
     password: '',
     confirmPassword: '',
+    role: 'creator',
   })
   const [errors, setErrors] = useState({})
   const [serverError, setServerError] = useState('')
   const [loading, setLoading] = useState(false)
+  // Manager signup ke baad: "Admin ki manzoori ka intezar" wala paigham
+  const [pendingMessage, setPendingMessage] = useState('')
 
   // Pehle se login ho to is page ki zaroorat nahi
   if (user && !submitted.current) return <Navigate to="/dashboard" replace />
@@ -50,11 +53,19 @@ export default function Signup() {
     submitted.current = true
     setLoading(true)
     try {
-      await signup({
+      const result = await signup({
         name: form.name.trim(),
         email: form.email.trim(),
         password: form.password,
+        role: form.role,
       })
+      if (result.pending) {
+        // Manager: account bana lekin login Admin ki manzoori ke baad
+        submitted.current = false
+        setLoading(false)
+        setPendingMessage(result.message)
+        return
+      }
       toast.success('Account created successfully!')
       navigate('/dashboard', { replace: true })
     } catch (err) {
@@ -65,6 +76,25 @@ export default function Signup() {
       if (err.response?.status === 409) setErrors({ email: message })
       else setServerError(message)
     }
+  }
+
+  if (pendingMessage) {
+    return (
+      <AuthLayout title="Request sent" subtitle="Your manager account is almost ready.">
+        <div className="space-y-5">
+          <div className="flex items-start gap-3 rounded-xl border border-amber-200 bg-amber-50 p-4 text-sm text-amber-800">
+            <Clock size={20} className="mt-0.5 shrink-0" />
+            <p>{pendingMessage}</p>
+          </div>
+          <Link
+            to="/login"
+            className="flex w-full items-center justify-center rounded-lg bg-primary-600 px-5 py-3 text-sm font-semibold text-white transition hover:bg-primary-700"
+          >
+            Go to login
+          </Link>
+        </div>
+      </AuthLayout>
+    )
   }
 
   return (
@@ -109,10 +139,27 @@ export default function Signup() {
           error={errors.email}
         />
 
-        {/* Naya account hamesha Content Creator banta hai. Manager/Admin role sirf Admin deta hai */}
-        <p className="rounded-lg bg-primary-50 px-4 py-2.5 text-xs text-primary-700">
-          New accounts start as a Content Creator. An admin can give you the Manager role.
-        </p>
+        {/* Creator foran ban jata hai; Manager ka account Admin approve karta hai */}
+        <div>
+          <label htmlFor="role" className="mb-1.5 block text-sm font-medium text-gray-700">
+            I am a
+          </label>
+          <select
+            id="role"
+            name="role"
+            value={form.role}
+            onChange={handleChange}
+            className="w-full rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm outline-none transition focus:border-primary-500 focus:ring-2 focus:ring-primary-100"
+          >
+            <option value="creator">Content Creator</option>
+            <option value="manager">Approver / Manager (needs admin approval)</option>
+          </select>
+          {form.role === 'manager' && (
+            <p className="mt-1.5 text-xs text-amber-700">
+              An admin must approve manager accounts. You can log in after approval.
+            </p>
+          )}
+        </div>
 
         <Input
           label="Password"

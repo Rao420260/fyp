@@ -7,7 +7,6 @@ const titles = {
   '/login': 'Login | PostFlow',
   '/signup': 'Sign up | PostFlow',
   '/connect': 'Connect accounts | PostFlow',
-  '/assistant': 'AI Assistant | PostFlow',
   '/dashboard': 'Dashboard | PostFlow',
   '/posts': 'Posts | PostFlow',
   '/posts/new': 'Create post | PostFlow',

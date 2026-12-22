@@ -8,6 +8,8 @@ import approvalRoutes from './src/routes/approvalRoutes.js'
 import notificationRoutes from './src/routes/notificationRoutes.js'
 import userRoutes from './src/routes/userRoutes.js'
 import accountRoutes from './src/routes/accountRoutes.js'
+import roleRequestRoutes from './src/routes/roleRequestRoutes.js'
+import aiRoutes from './src/routes/aiRoutes.js'
 import { UPLOAD_DIR } from './src/middleware/upload.js'
 import { startScheduler } from './src/services/scheduler.js'
 
@@ -18,7 +20,7 @@ if (!process.env.JWT_SECRET) {
 
 const app = express()
 
-app.use(cors({ origin: 'http://localhost:5173' }))
+app.use(cors({ origin: process.env.FRONTEND_URL || 'http://localhost:5173' }))
 app.use(express.json())
 
 // Upload ki hui tasveerein browser me dikhane ke liye
@@ -56,6 +58,8 @@ app.use('/api/posts', approvalRoutes)
 app.use('/api/notifications', notificationRoutes)
 app.use('/api/users', userRoutes)
 app.use('/api/accounts', accountRoutes)
+app.use('/api/role-requests', roleRequestRoutes)
+app.use('/api/ai', aiRoutes)
 
 // Koi aisa rasta jo exist nahi karta
 app.use('/api', (req, res) => {

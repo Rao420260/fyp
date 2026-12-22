@@ -12,7 +12,7 @@ import {
   AlertCircle,
 } from 'lucide-react'
 import { useAuth } from '../context/AuthContext'
-import api, { getErrorMessage } from '../services/api'
+import { getPostStats } from '../services/postsService'
 import StatusBadge from '../components/StatusBadge'
 
 const capitalize = (text) => text.charAt(0).toUpperCase() + text.slice(1)
@@ -28,7 +28,8 @@ function formatDate(value) {
   })
 }
 
-function lastSevenDays(posts) {
+// createdTimes: pichle dinon me bani posts ka waqt (server se)
+function lastSevenDays(createdTimes) {
   const days = Array.from({ length: 7 }, (_, i) => {
     const d = new Date()
     d.setDate(d.getDate() - (6 - i))
@@ -38,8 +39,8 @@ function lastSevenDays(posts) {
       count: 0,
     }
   })
-  for (const post of posts) {
-    const day = days.find((d) => d.key === new Date(post.created_at).toDateString())
+  for (const createdAt of createdTimes) {
+    const day = days.find((d) => d.key === new Date(createdAt).toDateString())
     if (day) day.count += 1
   }
   return days
@@ -47,25 +48,24 @@ function lastSevenDays(posts) {
 
 export default function Dashboard() {
   const { role, user } = useAuth()
-  const [posts, setPosts] = useState([])
+  const [stats, setStats] = useState(null)
   const [state, setState] = useState('loading') // loading | ready | error
   const [error, setError] = useState('')
   const [attempt, setAttempt] = useState(0)
 
-  // Asli posts server se
+  // Ginti aur haal ki posts server se (ek hi chhoti request)
   useEffect(() => {
     let cancelled = false
     setState('loading')
-    api
-      .get('/posts')
-      .then((res) => {
+    getPostStats()
+      .then((data) => {
         if (cancelled) return
-        setPosts(res.data.posts)
+        setStats(data)
         setState('ready')
       })
       .catch((err) => {
         if (cancelled) return
-        setError(getErrorMessage(err))
+        setError(err.message)
         setState('error')
       })
     return () => {
@@ -73,11 +73,11 @@ export default function Dashboard() {
     }
   }, [attempt])
 
-  const count = (status) => posts.filter((p) => p.status === status).length
+  const count = (status) => stats?.byStatus?.[status] ?? 0
   const pending = count('pending')
 
-  const stats = [
-    { label: 'Total posts', value: posts.length, icon: FileText, color: 'text-primary-600 bg-primary-50' },
+  const cards = [
+    { label: 'Total posts', value: stats?.total ?? 0, icon: FileText, color: 'text-primary-600 bg-primary-50' },
     { label: 'Pending approval', value: pending, icon: Clock, color: 'text-pending bg-amber-50' },
     { label: 'Scheduled', value: count('scheduled'), icon: CalendarCheck, color: 'text-scheduled bg-violet-50' },
     { label: 'Published', value: count('published'), icon: Send, color: 'text-published bg-emerald-50' },
@@ -111,15 +111,12 @@ export default function Dashboard() {
   }
   const banner = banners[role]
 
-  const week = useMemo(() => lastSevenDays(posts), [posts])
+  const week = useMemo(() => lastSevenDays(stats?.createdThisWeek || []), [stats])
   const maxDay = Math.max(1, ...week.map((d) => d.count))
   const weekTotal = week.reduce((sum, d) => sum + d.count, 0)
 
-  const upcoming = posts
-    .filter((p) => p.status === 'scheduled' && p.scheduled_at)
-    .sort((a, b) => new Date(a.scheduled_at) - new Date(b.scheduled_at))
-    .slice(0, 4)
-  const recent = posts.slice(0, 5)
+  const upcoming = stats?.upcoming || []
+  const recent = stats?.recent || []
 
   return (
     <div className="space-y-8">
@@ -170,7 +167,7 @@ export default function Dashboard() {
 
       {/* 4 stat cards */}
       <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-        {stats.map((s) => (
+        {cards.map((s) => (
           <div key={s.label} className="rounded-xl border border-gray-200 bg-white p-5 shadow-sm">
             <span className={`inline-flex h-10 w-10 items-center justify-center rounded-lg ${s.color}`}>
               <s.icon size={20} />
@@ -265,7 +262,7 @@ export default function Dashboard() {
               <p className="truncate text-sm font-medium text-gray-900">{p.title}</p>
               <p className="text-xs text-gray-500">
                 {p.platforms.map(capitalize).join(', ') || 'No platform'} · {p.author_name} ·{' '}
-                {formatDate(p.scheduled_at)}
+                {formatDate(p.scheduled_at || p.scheduled_for)}
               </p>
             </div>
             <StatusBadge status={p.status} />

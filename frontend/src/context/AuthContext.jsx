@@ -76,11 +76,15 @@ export function AuthProvider({ children }) {
     return data.user
   }, [])
 
+  // Lautata hai { user } ya { pending: true, message } (Manager signup Admin ki manzoori ka intezar)
   const signup = useCallback(async (details) => {
     const { data } = await api.post('/auth/signup', details)
+    if (data.pending || !data.token) {
+      return { pending: true, message: data.message }
+    }
     saveToken(data.token)
     setUser(data.user)
-    return data.user
+    return { user: data.user }
   }, [])
 
   const logout = useCallback(() => {
@@ -88,9 +92,20 @@ export function AuthProvider({ children }) {
     setUser(null)
   }, [])
 
+  // Server se dobara poocho "main kaun hoon?" (jaise Admin ne role badal diya ho)
+  const refreshUser = useCallback(async () => {
+    try {
+      const { data } = await api.get('/auth/me')
+      setUser(data.user)
+      return data.user
+    } catch {
+      return null
+    }
+  }, [])
+
   const value = useMemo(
-    () => ({ user, role: user?.role ?? null, loading, login, signup, logout }),
-    [user, loading, login, signup, logout]
+    () => ({ user, role: user?.role ?? null, loading, login, signup, logout, refreshUser }),
+    [user, loading, login, signup, logout, refreshUser]
   )
 
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>
