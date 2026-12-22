@@ -2,8 +2,7 @@ import bcrypt from 'bcryptjs'
 import jwt from 'jsonwebtoken'
 import pool from '../config/db.js'
 
-// Signup se sirf ye 2 roles ban sakte hain. Admin signup se nahi banta.
-const SIGNUP_ROLES = ['creator', 'manager']
+// Signup se sirf Creator banta hai. Manager ya Admin sirf Admin bana sakta hai (Users page se).
 const emailPattern = /^\S+@\S+\.\S+$/
 
 function createToken(user) {
@@ -25,7 +24,7 @@ export async function signup(req, res) {
     const name = String(body.name || '').trim()
     const email = String(body.email || '').trim().toLowerCase()
     const password = String(body.password || '')
-    const role = body.role || 'creator'
+    const role = 'creator'
 
     if (!name) {
       return res.status(400).json({ message: 'Full name is required' })
@@ -35,9 +34,6 @@ export async function signup(req, res) {
     }
     if (password.length < 8) {
       return res.status(400).json({ message: 'Password must be at least 8 characters' })
-    }
-    if (!SIGNUP_ROLES.includes(role)) {
-      return res.status(400).json({ message: 'Invalid role' })
     }
 
     const [existing] = await pool.query('SELECT id FROM users WHERE email = ?', [email])

@@ -16,7 +16,6 @@ export default function Signup() {
     email: '',
     password: '',
     confirmPassword: '',
-    role: 'creator',
   })
   const [errors, setErrors] = useState({})
   const [serverError, setServerError] = useState('')
@@ -55,10 +54,9 @@ export default function Signup() {
         name: form.name.trim(),
         email: form.email.trim(),
         password: form.password,
-        role: form.role,
       })
       toast.success('Account created successfully!')
-      navigate('/connect', { replace: true })
+      navigate('/dashboard', { replace: true })
     } catch (err) {
       submitted.current = false
       setLoading(false)
@@ -111,22 +109,10 @@ export default function Signup() {
           error={errors.email}
         />
 
-        {/* Role dropdown: value wohi jo backend samajhta hai (creator ya manager) */}
-        <div>
-          <label htmlFor="role" className="mb-1.5 block text-sm font-medium text-gray-700">
-            I am a
-          </label>
-          <select
-            id="role"
-            name="role"
-            value={form.role}
-            onChange={handleChange}
-            className="w-full rounded-lg border border-gray-300 bg-white px-4 py-2.5 text-sm outline-none transition focus:border-primary-500 focus:ring-2 focus:ring-primary-100"
-          >
-            <option value="creator">Content Creator</option>
-            <option value="manager">Approver / Manager</option>
-          </select>
-        </div>
+        {/* Naya account hamesha Content Creator banta hai. Manager/Admin role sirf Admin deta hai */}
+        <p className="rounded-lg bg-primary-50 px-4 py-2.5 text-xs text-primary-700">
+          New accounts start as a Content Creator. An admin can give you the Manager role.
+        </p>
 
         <Input
           label="Password"

@@ -1,7 +1,10 @@
 import jwt from 'jsonwebtoken'
+import pool from '../config/db.js'
 
 // Chowkidar 1: kya user login hai? (token sahi hai?)
-export function requireAuth(req, res, next) {
+// Har request par database se bhi check: user abhi bhi active hai aur uska role kya hai.
+// Is tarah Admin ke role badalne ya account band karne ka asar foran hota hai.
+export async function requireAuth(req, res, next) {
   const header = req.headers.authorization || ''
   const token = header.startsWith('Bearer ') ? header.slice(7) : null
 
@@ -9,11 +12,26 @@ export function requireAuth(req, res, next) {
     return res.status(401).json({ message: 'Please log in first' })
   }
 
+  let payload
   try {
-    req.user = jwt.verify(token, process.env.JWT_SECRET)
-    next()
+    payload = jwt.verify(token, process.env.JWT_SECRET)
   } catch {
-    res.status(401).json({ message: 'Invalid or expired token' })
+    return res.status(401).json({ message: 'Invalid or expired token' })
+  }
+
+  try {
+    const [rows] = await pool.query('SELECT id, role, is_active FROM users WHERE id = ?', [
+      payload.id,
+    ])
+    const user = rows[0]
+    if (!user || !user.is_active) {
+      return res.status(401).json({ message: 'This account is no longer active' })
+    }
+    req.user = { id: user.id, role: user.role }
+    next()
+  } catch (err) {
+    console.error(err)
+    res.status(500).json({ message: 'Something went wrong. Please try again.' })
   }
 }
 

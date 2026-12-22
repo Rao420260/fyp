@@ -139,7 +139,8 @@ export default function Posts() {
       ) : (
         <div className="space-y-3">
           {posts.map((post) => {
-            const editable = role === 'creator' && ['draft', 'rejected'].includes(post.status)
+            const editable =
+              role === 'creator' && ['draft', 'rejected', 'failed'].includes(post.status)
             return (
               <div
                 key={post.id}
@@ -168,7 +169,7 @@ export default function Posts() {
                     )}
                     {post.scheduled_at && (
                       <span className="font-medium text-indigo-600">
-                        Scheduled: {new Date(post.scheduled_at + 'Z').toLocaleString()}
+                        Scheduled: {new Date(post.scheduled_at).toLocaleString()}
                       </span>
                     )}
                   </div>

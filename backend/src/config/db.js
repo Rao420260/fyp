@@ -12,4 +12,12 @@ const pool = mysql.createPool({
   timezone: 'Z',
 })
 
+// MySQL ko bhi UTC me chalao. Warna laptop ka waqt (Pakistan +5) use hota hai aur
+// created_at jaise waqt 5 ghante aage/peeche dikhte hain ("Just now" 5 ghante tak).
+pool.on('connection', (conn) => {
+  conn.query("SET time_zone = '+00:00'", (err) => {
+    if (err) console.error('Could not set MySQL time zone to UTC:', err.code)
+  })
+})
+
 export default pool

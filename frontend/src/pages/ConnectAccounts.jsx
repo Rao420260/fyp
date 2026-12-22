@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { ArrowLeft, CheckCircle2, Link2, Unlink, Loader2 } from 'lucide-react'
 import api, { getErrorMessage } from '../services/api'
+import { useAuth } from '../context/AuthContext'
 
 const PLATFORMS = [
   {
@@ -26,6 +27,9 @@ const PLATFORMS = [
 ]
 
 export default function ConnectAccounts() {
+  const { role } = useAuth()
+  // Creator sirf dekh sakta hai; jorna/hatana Manager aur Admin karte hain
+  const canManage = role === 'manager' || role === 'admin'
   const [accounts, setAccounts] = useState([])
   const [names, setNames] = useState({})
   const [loading, setLoading] = useState(true)
@@ -136,7 +140,20 @@ export default function ConnectAccounts() {
                   </div>
 
                   <div className="mt-5 space-y-2.5 border-t border-gray-100 pt-4">
-                    {connected ? (
+                    {!canManage ? (
+                      <p className="text-xs text-gray-500">
+                        {connected ? (
+                          <>
+                            Handle:{' '}
+                            <span className="font-medium text-primary-700">
+                              {connected.account_name}
+                            </span>
+                          </>
+                        ) : (
+                          'Ask a manager to connect this account.'
+                        )}
+                      </p>
+                    ) : connected ? (
                       <>
                         <p className="truncate text-xs font-medium text-gray-800">
                           Handle: <span className="text-primary-700">{connected.account_name}</span>

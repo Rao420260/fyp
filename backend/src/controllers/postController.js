@@ -5,7 +5,9 @@ import { UPLOAD_DIR } from '../middleware/upload.js'
 
 const PLATFORMS = ['facebook', 'instagram', 'linkedin']
 const STATUSES = ['draft', 'pending', 'approved', 'rejected', 'scheduled', 'published', 'failed']
-const EDITABLE = ['draft', 'rejected'] // sirf in halat me creator edit kar sakta hai
+// Sirf in halat me creator edit, submit ya delete kar sakta hai.
+// 'failed' bhi shamil hai taake publish fail hone wali post theek karke dobara bheji ja sake
+const EDITABLE = ['draft', 'rejected', 'failed']
 const MAX_IMAGES = 4
 
 // ---------- Chhote helpers ----------
@@ -260,7 +262,7 @@ export async function updatePost(req, res) {
     }
 
     await withTransaction(async (conn) => {
-      // Rejected post edit karne par wapas draft ban jati hai
+      // Rejected ya failed post edit karne par wapas draft ban jati hai
       await conn.query(
         "UPDATE posts SET title = ?, content = ?, status = 'draft' WHERE id = ?",
         [input.title, input.content, post.id]
@@ -273,7 +275,8 @@ export async function updatePost(req, res) {
         )
       }
       if (post.status !== 'draft') {
-        await addHistory(conn, post.id, post.status, 'draft', req.user.id, 'Edited after rejection')
+        const note = post.status === 'failed' ? 'Edited after failed publishing' : 'Edited after rejection'
+        await addHistory(conn, post.id, post.status, 'draft', req.user.id, note)
       }
     })
 
