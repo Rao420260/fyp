@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react'
-import { useNavigate, useParams, Link } from 'react-router-dom'
+import { useNavigate, useParams, useLocation, Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { ArrowLeft, Upload, Save, Send, Trash2, Loader2 } from 'lucide-react'
 import { useMediaPreviews } from '../hooks/useMediaPreviews'
+import api from '../services/api'
 import {
   createPost,
   getPost,
@@ -20,22 +21,50 @@ const PLATFORM_OPTIONS = [
 ]
 
 const MAX_IMAGES = 4
+const MAX_IMAGE_BYTES = 5 * 1024 * 1024 // backend ki limit: 5 MB
+const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp'] // backend sirf yehi leta hai
 
 export default function CreatePost() {
   const { id } = useParams()
   const isEdit = Boolean(id)
   const navigate = useNavigate()
+  const location = useLocation()
 
   const [title, setTitle] = useState('')
-  const [content, setContent] = useState('')
-  const [platforms, setPlatforms] = useState(['instagram'])
+  // AI Assistant se "Use in new post" dabane par text yahan pehle se aa jata hai
+  const [content, setContent] = useState(() => (isEdit ? '' : location.state?.content || ''))
+  const [platforms, setPlatforms] = useState([])
+  // Kaun se platform connected hain (null = abhi pata nahi / load nahi hua)
+  const [connectedPlatforms, setConnectedPlatforms] = useState(null)
   const [existingMedia, setExistingMedia] = useState([])
   const [newFiles, setNewFiles] = useState([])
   const [loadingPost, setLoadingPost] = useState(isEdit)
   const [saving, setSaving] = useState(false)
+  // Nayi post pehli dafa save ho jaye to uska id yahan, taake dobara "Save" par duplicate na bane
+  const [savedPostId, setSavedPostId] = useState(null)
 
   const newPreviews = useMediaPreviews(newFiles)
   const totalImages = existingMedia.length + newFiles.length
+
+  // Connected accounts load karo taake jo connected nahi woh platform select hi na ho sake
+  useEffect(() => {
+    let active = true
+    api
+      .get('/accounts')
+      .then(({ data }) => {
+        if (!active) return
+        const list = (data.accounts || [])
+          .filter((a) => a.status === 'connected')
+          .map((a) => a.platform)
+        setConnectedPlatforms(list)
+      })
+      .catch(() => {
+        // Load na ho to kuch band nahi karte; server save ke waqt khud bata dega
+      })
+    return () => {
+      active = false
+    }
+  }, [])
 
   useEffect(() => {
     if (!isEdit) return
@@ -46,7 +75,7 @@ export default function CreatePost() {
       try {
         const post = await getPost(id)
         if (!active) return
-        if (!['draft', 'rejected'].includes(post.status)) {
+        if (!['draft', 'rejected', 'failed'].includes(post.status)) {
           toast.error(`A ${post.status} post cannot be edited.`)
           navigate('/posts')
           return
@@ -80,8 +109,22 @@ export default function CreatePost() {
   }
 
   const handleFileSelect = (e) => {
-    const selected = Array.from(e.target.files || [])
+    const picked = Array.from(e.target.files || [])
     e.target.value = ''
+    if (picked.length === 0) return
+
+    // Galat qisam ya bohat bari tasveer pehle hi rok do (server par bhejne se pehle)
+    const selected = picked.filter((file) => {
+      if (!ALLOWED_TYPES.includes(file.type)) {
+        toast.error(`${file.name}: only JPG, PNG or WebP images are allowed`)
+        return false
+      }
+      if (file.size > MAX_IMAGE_BYTES) {
+        toast.error(`${file.name}: image must be 5 MB or smaller`)
+        return false
+      }
+      return true
+    })
     if (selected.length === 0) return
 
     const remainingSlots = MAX_IMAGES - totalImages
@@ -101,7 +144,7 @@ export default function CreatePost() {
 
   const handleDeleteExistingMedia = async (mediaId) => {
     try {
-      await deletePostImage(id, mediaId)
+      await deletePostImage(id || savedPostId, mediaId)
       setExistingMedia((prev) => prev.filter((m) => m.id !== mediaId))
       toast.success('Image removed')
     } catch (err) {
@@ -125,25 +168,23 @@ export default function CreatePost() {
 
     setSaving(true)
     try {
-      let postId = id
-      if (isEdit) {
-        await updatePost(postId, {
-          title: title.trim(),
-          content: content.trim(),
-          platforms,
-        })
+      // Post pehle ban chuki ho (edit, ya pichli koshish me save ho gayi) to dobara nahi banate
+      let postId = id || savedPostId
+      const details = { title: title.trim(), content: content.trim(), platforms }
+      if (postId) {
+        await updatePost(postId, details)
       } else {
-        const created = await createPost({
-          title: title.trim(),
-          content: content.trim(),
-          platforms,
-        })
+        const created = await createPost(details)
         postId = created.id
+        setSavedPostId(created.id)
       }
 
-      // Nayi images ek-ek karke upload karein
+      // Nayi images ek-ek karke upload karein. Jo upload ho jaye usay list se hata do,
+      // taake error ke baad dobara save karne par wohi image do baar na jaye
       for (const file of newFiles) {
-        await uploadPostImage(postId, file)
+        const media = await uploadPostImage(postId, file)
+        setNewFiles((prev) => prev.filter((f) => f !== file))
+        if (media) setExistingMedia((prev) => [...prev, media])
       }
 
       if (shouldSubmit) {
@@ -207,18 +248,24 @@ export default function CreatePost() {
           <div className="mt-2 flex flex-wrap gap-2">
             {PLATFORM_OPTIONS.map((p) => {
               const active = platforms.includes(p.id)
+              const notConnected =
+                connectedPlatforms !== null && !connectedPlatforms.includes(p.id)
               return (
                 <button
                   key={p.id}
                   type="button"
+                  // Pehle se select ho to hatane do, warna not-connected platform select na ho
+                  disabled={notConnected && !active}
                   onClick={() => togglePlatform(p.id)}
-                  className={`rounded-lg border px-3.5 py-2 text-xs font-semibold transition ${
+                  title={notConnected ? 'This account is not connected yet' : undefined}
+                  className={`rounded-lg border px-3.5 py-2 text-xs font-semibold transition disabled:cursor-not-allowed disabled:opacity-50 ${
                     active
                       ? 'border-primary-600 bg-primary-50 text-primary-700'
                       : 'border-gray-200 bg-white text-gray-600 hover:bg-gray-50'
                   }`}
                 >
                   {p.label}
+                  {notConnected && ' (not connected)'}
                 </button>
               )
             })}
@@ -251,7 +298,7 @@ export default function CreatePost() {
                 Add Images
                 <input
                   type="file"
-                  accept="image/jpeg,image/png,image/webp,image/gif"
+                  accept={ALLOWED_TYPES.join(',')}
                   multiple
                   onChange={handleFileSelect}
                   className="hidden"

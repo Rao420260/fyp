@@ -6,8 +6,9 @@ const router = Router()
 
 router.use(requireAuth)
 
+// Sab dekh sakte hain, lekin team ke accounts jorna/hatana sirf Manager aur Admin ka kaam
 router.get('/', accounts.listAccounts)
-router.post('/', requireRole('admin', 'manager', 'creator'), accounts.connectAccount)
-router.delete('/:id', requireRole('admin', 'manager', 'creator'), accounts.disconnectAccount)
+router.post('/', requireRole('admin', 'manager'), accounts.connectAccount)
+router.delete('/:id', requireRole('admin', 'manager'), accounts.disconnectAccount)
 
 export default router

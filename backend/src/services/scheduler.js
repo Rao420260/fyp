@@ -142,7 +142,7 @@ export async function processSchedule(scheduleId) {
 
   // Jo platform pehle publish ho chuke unhein dobara nahi chheerte
   const [targets] = await pool.query(
-    `SELECT pt.id, sa.platform, sa.account_name
+    `SELECT pt.id, sa.platform, sa.account_name, sa.status AS account_status
      FROM post_targets pt
      JOIN social_accounts sa ON sa.id = pt.social_account_id
      WHERE pt.post_id = ? AND pt.publish_status <> 'published'`,
@@ -152,6 +152,10 @@ export async function processSchedule(scheduleId) {
   const failures = []
   for (const target of targets) {
     try {
+      // Account disconnect ho chuka ho to us par publish nahi karte, fail likhte hain
+      if (target.account_status !== 'connected') {
+        throw new Error(`${target.platform} account is not connected`)
+      }
       const result = await publishToPlatform({ post, account: target })
       await pool.query(
         "UPDATE post_targets SET publish_status = 'published', external_post_id = ?, published_at = UTC_TIMESTAMP(), error_message = NULL WHERE id = ?",

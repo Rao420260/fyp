@@ -1,9 +1,10 @@
 import { useState, useRef, useEffect } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import toast from 'react-hot-toast'
 import { CalendarClock, Bot, Send, Sparkles } from 'lucide-react'
 import ChatMessage from '../components/ChatMessage'
 import { generateReply } from '../utils/fakeAI'
+import { useAuth } from '../context/AuthContext'
 
 // Suggestion chips: label chat me dikhta hai, topic post banane me use hota hai
 const suggestions = [
@@ -29,6 +30,8 @@ export default function Chatbot() {
   const [platform, setPlatform] = useState('Instagram')
   const [typing, setTyping] = useState(false)
   const bottomRef = useRef(null)
+  const { role } = useAuth()
+  const navigate = useNavigate()
 
   // Naya message aaye to neeche tak scroll karo
   useEffect(() => {
@@ -66,10 +69,14 @@ export default function Chatbot() {
     }
   }
 
-  // Create Post page abhi nahi bana, isliye abhi sirf copy hoga
+  // Creator ke liye: Create Post page khol do, text pehle se bhara hua.
+  // Manager post nahi bana sakta, us ke liye sirf copy.
   const handleUse = async (post) => {
+    if (role === 'creator') {
+      navigate('/posts/new', { state: { content: post } })
+      return
+    }
     await handleCopy(post)
-    toast('Create Post page is coming soon. Your text is copied.', { icon: '📝' })
   }
 
   return (

@@ -105,11 +105,10 @@ export default function Login() {
           error={errors.password}
         />
 
-        <div className="text-right">
-          <a href="#" className="text-sm font-medium text-primary-600 hover:underline">
-            Forgot password?
-          </a>
-        </div>
+        {/* Password reset abhi nahi bana, is liye link ki jagah saaf hidayat */}
+        <p className="text-right text-xs text-gray-500">
+          Forgot your password? Ask your admin to reset it.
+        </p>
 
         <button
           type="submit"
