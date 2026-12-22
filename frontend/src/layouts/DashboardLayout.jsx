@@ -8,7 +8,6 @@ import {
   CheckSquare,
   CalendarDays,
   Users,
-  Bot,
   Link2,
   Menu,
   X,
@@ -17,6 +16,7 @@ import {
 } from 'lucide-react'
 import { useAuth, roleLabels } from '../context/AuthContext'
 import NotificationBell from '../components/NotificationBell'
+import RoleRequestCard from '../components/RoleRequestCard'
 
 // Menu: har item me likha hai ke kaun se role ko nazar aaye
 const menu = [
@@ -26,7 +26,6 @@ const menu = [
   { to: '/posts', label: 'Posts', icon: FileText, roles: ['creator', 'manager', 'admin'] },
   { to: '/calendar', label: 'Calendar', icon: CalendarDays, roles: ['creator', 'manager', 'admin'] },
   { to: '/users', label: 'Users', icon: Users, roles: ['admin'] },
-  { to: '/assistant', label: 'AI Assistant', icon: Bot, roles: ['creator', 'manager'] },
   { to: '/connect', label: 'Connect Accounts', icon: Link2, roles: ['creator', 'manager', 'admin'] },
 ]
 
@@ -83,6 +82,9 @@ export default function DashboardLayout() {
           </NavLink>
         ))}
       </nav>
+
+      {/* Creator ke liye: Manager banne ki darkhwast */}
+      {role === 'creator' && <RoleRequestCard />}
 
       <div className="border-t border-gray-200 p-4">
         <div className="flex items-center gap-3">

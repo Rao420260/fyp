@@ -20,11 +20,12 @@ export async function requireAuth(req, res, next) {
   }
 
   try {
-    const [rows] = await pool.query('SELECT id, role, is_active FROM users WHERE id = ?', [
-      payload.id,
-    ])
+    const [rows] = await pool.query(
+      'SELECT id, role, is_active, account_status FROM users WHERE id = ?',
+      [payload.id]
+    )
     const user = rows[0]
-    if (!user || !user.is_active) {
+    if (!user || !user.is_active || user.account_status !== 'active') {
       return res.status(401).json({ message: 'This account is no longer active' })
     }
     req.user = { id: user.id, role: user.role }

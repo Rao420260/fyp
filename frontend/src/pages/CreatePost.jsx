@@ -1,7 +1,18 @@
 import { useEffect, useState } from 'react'
-import { useNavigate, useParams, useLocation, Link } from 'react-router-dom'
+import { useNavigate, useParams, Link } from 'react-router-dom'
 import toast from 'react-hot-toast'
-import { ArrowLeft, Upload, Save, Send, Trash2, Loader2 } from 'lucide-react'
+import {
+  ArrowLeft,
+  Upload,
+  Save,
+  Send,
+  Trash2,
+  Loader2,
+  Sparkles,
+  Undo2,
+  CalendarClock,
+  AlertTriangle,
+} from 'lucide-react'
 import { useMediaPreviews } from '../hooks/useMediaPreviews'
 import api from '../services/api'
 import {
@@ -12,7 +23,9 @@ import {
   uploadPostImage,
   deletePostImage,
   resolveMediaUrl,
+  improveWithAI,
 } from '../services/postsService'
+import { toLocalInput, localInputToIso, localInputFromNow, isPast } from '../utils/dates'
 
 const PLATFORM_OPTIONS = [
   { id: 'facebook', label: 'Facebook' },
@@ -23,17 +36,27 @@ const PLATFORM_OPTIONS = [
 const MAX_IMAGES = 4
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024 // backend ki limit: 5 MB
 const ALLOWED_TYPES = ['image/jpeg', 'image/png', 'image/webp'] // backend sirf yehi leta hai
+// Submit ke waqt publish time kam se kam itne minute aage (backend ki shart bhi yehi)
+const SUBMIT_MIN_MINUTES = 5
+
+// Jaldi waqt chunne ke button: kal subah 10 baje
+function tomorrowAt(hour) {
+  const d = new Date()
+  d.setDate(d.getDate() + 1)
+  d.setHours(hour, 0, 0, 0)
+  return toLocalInput(d)
+}
 
 export default function CreatePost() {
   const { id } = useParams()
   const isEdit = Boolean(id)
   const navigate = useNavigate()
-  const location = useLocation()
 
   const [title, setTitle] = useState('')
-  // AI Assistant se "Use in new post" dabane par text yahan pehle se aa jata hai
-  const [content, setContent] = useState(() => (isEdit ? '' : location.state?.content || ''))
+  const [content, setContent] = useState('')
   const [platforms, setPlatforms] = useState([])
+  // Publish waqt, <input type="datetime-local"> ke format me (user ka apna waqt)
+  const [scheduleInput, setScheduleInput] = useState('')
   // Kaun se platform connected hain (null = abhi pata nahi / load nahi hua)
   const [connectedPlatforms, setConnectedPlatforms] = useState(null)
   const [existingMedia, setExistingMedia] = useState([])
@@ -42,9 +65,14 @@ export default function CreatePost() {
   const [saving, setSaving] = useState(false)
   // Nayi post pehli dafa save ho jaye to uska id yahan, taake dobara "Save" par duplicate na bane
   const [savedPostId, setSavedPostId] = useState(null)
+  // AI
+  const [aiBusy, setAiBusy] = useState(false)
+  const [beforeAi, setBeforeAi] = useState(null) // Undo ke liye purana text
 
   const newPreviews = useMediaPreviews(newFiles)
   const totalImages = existingMedia.length + newFiles.length
+  const scheduleIso = localInputToIso(scheduleInput)
+  const scheduleTooSoon = Boolean(scheduleIso) && isPast(scheduleIso, SUBMIT_MIN_MINUTES)
 
   // Connected accounts load karo taake jo connected nahi woh platform select hi na ho sake
   useEffect(() => {
@@ -83,6 +111,7 @@ export default function CreatePost() {
         setTitle(post.title || '')
         setContent(post.content || '')
         setPlatforms((post.platforms || []).map((p) => p.platform))
+        setScheduleInput(toLocalInput(post.scheduled_for))
         setExistingMedia(post.media || [])
       } catch (err) {
         if (active) {
@@ -102,9 +131,7 @@ export default function CreatePost() {
 
   const togglePlatform = (platformId) => {
     setPlatforms((prev) =>
-      prev.includes(platformId)
-        ? prev.filter((p) => p !== platformId)
-        : [...prev, platformId]
+      prev.includes(platformId) ? prev.filter((p) => p !== platformId) : [...prev, platformId]
     )
   }
 
@@ -152,6 +179,42 @@ export default function CreatePost() {
     }
   }
 
+  // ---------- AI ----------
+  const hasTitle = title.trim().length > 0
+  const hasContent = content.trim().length > 0
+  const aiLabel = hasTitle && !hasContent ? 'Write post with AI' : 'Improve with AI'
+
+  const handleAi = async () => {
+    if (!hasTitle && !hasContent) {
+      toast.error('Write a title first')
+      return
+    }
+    setAiBusy(true)
+    try {
+      const result = await improveWithAI({
+        title: title.trim(),
+        content: content.trim(),
+        platforms,
+      })
+      setBeforeAi({ title, content })
+      setTitle(result.title)
+      setContent(result.content)
+      toast.success(hasContent ? 'AI improved your post' : 'AI wrote your post')
+    } catch (err) {
+      toast.error(err.message)
+    } finally {
+      setAiBusy(false)
+    }
+  }
+
+  const handleUndoAi = () => {
+    if (!beforeAi) return
+    setTitle(beforeAi.title)
+    setContent(beforeAi.content)
+    setBeforeAi(null)
+  }
+
+  // ---------- Save / Submit ----------
   const handleSave = async (shouldSubmit) => {
     if (!title.trim()) {
       toast.error('Title is required')
@@ -165,12 +228,25 @@ export default function CreatePost() {
       toast.error('Choose at least one platform before submitting')
       return
     }
+    if (shouldSubmit && !scheduleIso) {
+      toast.error('Pick a publish date and time before submitting')
+      return
+    }
+    if (shouldSubmit && scheduleTooSoon) {
+      toast.error(`Publish time must be at least ${SUBMIT_MIN_MINUTES} minutes from now`)
+      return
+    }
 
     setSaving(true)
     try {
       // Post pehle ban chuki ho (edit, ya pichli koshish me save ho gayi) to dobara nahi banate
       let postId = id || savedPostId
-      const details = { title: title.trim(), content: content.trim(), platforms }
+      const details = {
+        title: title.trim(),
+        content: content.trim(),
+        platforms,
+        scheduledFor: scheduleIso,
+      }
       if (postId) {
         await updatePost(postId, details)
       } else {
@@ -210,6 +286,8 @@ export default function CreatePost() {
     )
   }
 
+  const busy = saving || aiBusy
+
   return (
     <div className="mx-auto max-w-3xl space-y-6">
       <div className="flex items-center justify-between">
@@ -230,16 +308,20 @@ export default function CreatePost() {
       <div className="space-y-5 rounded-xl border border-gray-200 bg-white p-6">
         <div>
           <div className="flex items-center justify-between">
-            <label className="text-sm font-medium text-gray-700">Title</label>
+            <label htmlFor="post-title" className="text-sm font-medium text-gray-700">
+              Title
+            </label>
             <span className="text-xs text-gray-400">{title.length}/150</span>
           </div>
           <input
+            id="post-title"
             type="text"
             maxLength={150}
             value={title}
+            disabled={aiBusy}
             onChange={(e) => setTitle(e.target.value)}
             placeholder="e.g., Summer Product Launch"
-            className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none"
+            className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none disabled:bg-gray-50"
           />
         </div>
 
@@ -248,8 +330,7 @@ export default function CreatePost() {
           <div className="mt-2 flex flex-wrap gap-2">
             {PLATFORM_OPTIONS.map((p) => {
               const active = platforms.includes(p.id)
-              const notConnected =
-                connectedPlatforms !== null && !connectedPlatforms.includes(p.id)
+              const notConnected = connectedPlatforms !== null && !connectedPlatforms.includes(p.id)
               return (
                 <button
                   key={p.id}
@@ -274,17 +355,103 @@ export default function CreatePost() {
 
         <div>
           <div className="flex items-center justify-between">
-            <label className="text-sm font-medium text-gray-700">Post Content</label>
+            <label htmlFor="post-content" className="text-sm font-medium text-gray-700">
+              Post Content
+            </label>
             <span className="text-xs text-gray-400">{content.length}/3000</span>
           </div>
           <textarea
-            rows={6}
+            id="post-content"
+            rows={7}
             maxLength={3000}
             value={content}
+            disabled={aiBusy}
             onChange={(e) => setContent(e.target.value)}
-            placeholder="Write your post copy here..."
-            className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none"
+            placeholder="Write your post here, or just write a title and let AI write it for you..."
+            className="mt-1 w-full rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none disabled:bg-gray-50"
           />
+
+          {/* AI: title/text behtar karo, ya sirf title se poori post likho */}
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={busy || (!hasTitle && !hasContent)}
+              onClick={handleAi}
+              title={!hasTitle && !hasContent ? 'Write a title first' : undefined}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-linear-to-r from-primary-600 to-violet-600 px-3.5 py-2 text-xs font-semibold text-white shadow-sm transition hover:opacity-90 disabled:cursor-not-allowed disabled:opacity-50"
+            >
+              {aiBusy ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}
+              {aiBusy ? 'AI is writing...' : aiLabel}
+            </button>
+            {beforeAi && !aiBusy && (
+              <button
+                type="button"
+                onClick={handleUndoAi}
+                className="inline-flex items-center gap-1.5 rounded-lg border border-gray-300 px-3 py-2 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+              >
+                <Undo2 size={14} />
+                Undo AI
+              </button>
+            )}
+            <span className="text-xs text-gray-400">
+              {!hasTitle && !hasContent
+                ? 'Write a title first'
+                : 'AI rewrites the title and text in these boxes'}
+            </span>
+          </div>
+        </div>
+
+        {/* Publish waqt: isi page par chuna jata hai */}
+        <div>
+          <label htmlFor="post-schedule" className="flex items-center gap-1.5 text-sm font-medium text-gray-700">
+            <CalendarClock size={16} className="text-primary-600" />
+            Publish date & time
+          </label>
+          <div className="mt-2 flex flex-wrap items-center gap-2">
+            <input
+              id="post-schedule"
+              type="datetime-local"
+              value={scheduleInput}
+              min={localInputFromNow(SUBMIT_MIN_MINUTES)}
+              onChange={(e) => setScheduleInput(e.target.value)}
+              className="rounded-lg border border-gray-300 px-3 py-2 text-sm focus:border-primary-500 focus:outline-none"
+            />
+            <button
+              type="button"
+              onClick={() => setScheduleInput(localInputFromNow(60))}
+              className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-medium text-gray-600 hover:bg-gray-50"
+            >
+              In 1 hour
+            </button>
+            <button
+              type="button"
+              onClick={() => setScheduleInput(tomorrowAt(10))}
+              className="rounded-lg border border-gray-200 px-3 py-2 text-xs font-medium text-gray-600 hover:bg-gray-50"
+            >
+              Tomorrow 10 AM
+            </button>
+            {scheduleInput && (
+              <button
+                type="button"
+                onClick={() => setScheduleInput('')}
+                className="rounded-lg px-2 py-2 text-xs font-medium text-gray-400 hover:text-gray-700"
+              >
+                Clear
+              </button>
+            )}
+          </div>
+          {scheduleTooSoon ? (
+            <p className="mt-1.5 flex items-center gap-1 text-xs text-amber-700">
+              <AlertTriangle size={13} />
+              This time is too soon or has passed. Pick a time at least {SUBMIT_MIN_MINUTES} minutes
+              from now before submitting.
+            </p>
+          ) : (
+            <p className="mt-1.5 text-xs text-gray-400">
+              Your local time. Needed to submit for approval; optional for a draft. The manager
+              approves it for this time.
+            </p>
+          )}
         </div>
 
         <div>
@@ -333,13 +500,9 @@ export default function CreatePost() {
               {newPreviews.map((item, idx) => (
                 <div
                   key={item.url}
-                  className="group relative overflow-hidden rounded-lg border border-primary-200 bg-gray-50"
+                  className="group relative overflow-hidden rounded-lg border border-primary-100 bg-gray-50"
                 >
-                  <img
-                    src={item.url}
-                    alt={item.file.name}
-                    className="h-28 w-full object-cover"
-                  />
+                  <img src={item.url} alt={item.file.name} className="h-28 w-full object-cover" />
                   <button
                     type="button"
                     onClick={() => handleRemoveNewFile(idx)}
@@ -357,7 +520,7 @@ export default function CreatePost() {
         <div className="flex flex-wrap justify-end gap-3 border-t border-gray-100 pt-4">
           <button
             type="button"
-            disabled={saving}
+            disabled={busy}
             onClick={() => handleSave(false)}
             className="inline-flex items-center gap-2 rounded-lg border border-gray-300 px-4 py-2 text-sm font-semibold text-gray-700 hover:bg-gray-50 disabled:opacity-50"
           >
@@ -366,7 +529,7 @@ export default function CreatePost() {
           </button>
           <button
             type="button"
-            disabled={saving}
+            disabled={busy}
             onClick={() => handleSave(true)}
             className="inline-flex items-center gap-2 rounded-lg bg-primary-600 px-4 py-2 text-sm font-semibold text-white hover:bg-primary-700 disabled:opacity-50"
           >

@@ -27,7 +27,8 @@ Content-Type: application/json
 {
   "title": "Eid offer",
   "content": "Eid special: buy one get one free.",
-  "platforms": ["instagram"]
+  "platforms": ["instagram"],
+  "scheduledFor": "{{$datetime iso8601 1 d}}"
 }
 
 ### 4. Manager draft approve nahi kar sakta (404)
@@ -116,7 +117,8 @@ Content-Type: application/json
 {
   "title": "Eid offer (fixed)",
   "content": "Eid special: buy one get one free. Order now at our website!",
-  "platforms": ["instagram"]
+  "platforms": ["instagram"],
+  "scheduledFor": "{{$datetime iso8601 1 d}}"
 }
 
 ### 15. Dobara submit (200)

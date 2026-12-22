@@ -15,12 +15,12 @@ const features = [
   {
     icon: CalendarClock,
     title: 'Smart scheduling',
-    text: 'Pick a date and time, see everything on a calendar, and never miss a post.',
+    text: 'Pick the publish date and time while writing the post, and see everything on a calendar.',
   },
   {
     icon: Bot,
-    title: 'AI post assistant',
-    text: 'Get post ideas and captions in seconds, or ask the chatbot with your own prompt.',
+    title: 'AI writing help',
+    text: 'One click and AI improves your title and post, or writes the whole post from just a title.',
   },
 ]
 
